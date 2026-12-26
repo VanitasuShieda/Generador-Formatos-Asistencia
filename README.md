@@ -112,3 +112,44 @@ GoogleScript.js # backend en Google Apps Script
 .env.example    # plantilla de variables (no commitear .env real)
 ```
 
+## Limitaciones
+
+### Despliegue en GitHub Pages
+
+GitHub Pages solo sirve archivos estáticos (HTML, JS, CSS). No ejecuta código de servidor ni tiene backend propio. Por eso:
+
+- **El backend vive en Google Apps Script**, no en GitHub Pages. El frontend solo hace peticiones JSONP al script desplegado en Google.
+- **Toda la lógica sensible** (generar PDF, escribir en Sheets, guardar en Drive, enviar email) corre en Apps Script, no en el navegador.
+- El frontend no puede leer ni escribir directamente en Sheets ni Drive; depende exclusivamente del endpoint `doGet` del script.
+
+### URL de la página desplegada
+
+Una vez hecho `npm run deploy` (build + `gh-pages`), el sitio queda disponible en:
+
+```
+https://<usuario>.github.io/<repositorio>/
+```
+
+Ejemplo para este proyecto:
+
+```
+https://vanitashieda.github.io/Formats-Vanitasu/
+```
+
+Esa URL es la que se comparte con los alumnos para llenar el formulario. El panel de administración está en la misma página (botón "Ingresar" → login con credenciales de la hoja `OAUsers`).
+
+### URL del PDF generado
+
+El PDF se genera como copia de la plantilla de Google Docs, se exporta a PDF y se guarda en la carpeta de Drive configurada en `ROOT_BK_FOLDER_ID`. Al finalizar, el script devuelve `pdfUrl` — el enlace directo al archivo en Drive (`https://drive.google.com/file/d/<id>/view`).
+
+- Ese enlace se configura con permiso `cualquiera con el enlace puede ver`, así el alumno puede abrirlo y descargarlo sin iniciar sesión en Google.
+- La URL del PDF es distinta a la URL de la página web: una es el sitio (GitHub Pages), la otra es el archivo en Drive.
+
+### Otras limitaciones conocidas
+
+- **Costo/cuota de Google Apps Script**: hay límites diarios de ejecución, envío de email (`MailApp`) y acceso a Drive. Para muchos usuarios concurrentes pueden agotarse.
+- **Login simple**: la autenticación de admin compara correo y contraseña directamente en la hoja `OAUsers` (texto plano en la hoja). No es un sistema de identidad robusto; para producción considera algo más seguro.
+- **JSONP**: usa `GET` con `callback`. Las peticiones POST pesadas o archivos muy grandes no encajan bien en este modelo.
+- **Sin base de datos relacional**: todo se guarda en Sheets y archivos de Drive; no hay consultas SQL ni transacciones.
+
+
