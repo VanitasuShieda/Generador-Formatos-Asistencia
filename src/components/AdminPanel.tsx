@@ -36,6 +36,15 @@ const formatDateSpanish = (dateStr: string) => {
   }).format(date);
 };
 
+// Convierte un valor Date/ISO a string para input datetime-local (YYYY-MM-DDTHH:MM, hora local)
+const toDateTimeLocal = (value: any): string => {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
 interface AdminPanelProps {
   onLogout: () => void;
 }
@@ -46,6 +55,8 @@ export default function AdminPanel({ onLogout }: AdminPanelProps) {
     fecha: "",
     lugar: "",
     organizador: "",
+    inicio: "",
+    fin: "",
   });
 
   const [loading, setLoading] = useState(true);
@@ -67,6 +78,8 @@ export default function AdminPanel({ onLogout }: AdminPanelProps) {
           fecha: (infoRes.data.FECHA_EVENTO || "").toString().split("T")[0],
           lugar: infoRes.data.LUGAR || "",
           organizador: infoRes.data.ORGANIZADOR || "",
+          inicio: toDateTimeLocal(infoRes.data.INICIO),
+          fin: toDateTimeLocal(infoRes.data.FIN),
         });
       }
       setLoading(false);
@@ -162,7 +175,9 @@ export default function AdminPanel({ onLogout }: AdminPanelProps) {
         eventData.evento,
         eventData.fecha,
         eventData.lugar,
-        eventData.organizador
+        eventData.organizador,
+        eventData.inicio,
+        eventData.fin
       );
 
       if (resp.status === "success") {
@@ -242,6 +257,28 @@ export default function AdminPanel({ onLogout }: AdminPanelProps) {
                 name="organizador"
                 value={eventData.organizador}
                 onChange={handleChange}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField
+                fullWidth
+                type="datetime-local"
+                label="Inicio de entrega"
+                name="inicio"
+                value={eventData.inicio}
+                onChange={handleChange}
+                helperText="Desde cuándo se permiten generar constancias"
+              />
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField
+                fullWidth
+                type="datetime-local"
+                label="Fin de entrega"
+                name="fin"
+                value={eventData.fin}
+                onChange={handleChange}
+                helperText="Hasta cuándo se permiten generar constancias"
               />
             </Grid>
             <Grid size={{ xs: 12 }} sx={{ mt: 2 }}>

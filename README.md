@@ -1,73 +1,66 @@
-# React + TypeScript + Vite
+# Formats-Vanitasu — Generador de Constancias Tlacuaches
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Sistema web para la generación automática de documentos PDF (constancias de participación) para alumnos. Funciona directamente desde el navegador sin instalar software: el alumno llena un formulario, el backend genera el PDF desde una plantilla de Google Docs y lo entrega para descarga (y opcionalmente por correo).
 
-Currently, two official plugins are available:
+## Arquitectura
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+| Capa | Tecnología | Rol |
+|------|-----------|-----|
+| Frontend | React 19 + Vite + MUI | Formulario del alumno, panel admin, vista previa de plantilla |
+| Backend | Google Apps Script (`GoogleScript.js`) | Orquesta generación de documento, guarda registro y PDF |
+| Base de datos | Google Sheets | `InfoEvento` (datos del evento) y `OAUsers` (login admin) |
+| Almacenamiento | Google Drive | PDF generados, organizados por evento y fecha |
+| Hosting | GitHub Pages | Despliegue gratuito del frontend |
 
-## React Compiler
+## Comunicación
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Frontend y backend se comunican mediante **JSONP** (`doGet` + `callback` en Apps Script) para evitar errores de CORS/preflight desde GitHub Pages. Toda la petición centraliza en `src/services/apiService.ts` con una única URL de ejecución del script.
 
-## Expanding the ESLint configuration
+## Flujo
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+1. Alumno llena `StudentForm` (nombre, identidad, escuela, director, sexo director, correo opcional).
+2. `submit` envía a Apps Script, que:
+   - Lee `InfoEvento` de Sheets.
+   - **Valida ventana de tiempo** (`INICIO` / `FIN`): bloquea la generación si `ahora` está fuera del rango.
+   - Copia la plantilla de Google Docs, reemplaza placeholders (`{{NOMBRE_ALUMNO}}`, etc.) y genera PDF.
+   - Guarda el PDF en Drive (carpeta `Respaldo`) y devuelve `pdfUrl`.
+3. Alumno descarga el PDF y, si dio correo, recibe copia por email.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Panel de administración (`AdminPanel`)
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+Protegido por login (`LoginDialog` → hoja `OAUsers`). Permite editar `InfoEvento`:
+- Nombre del evento, fecha, lugar, organizador.
+- **Ventana de generación**: `INICIO` y `FIN` (fecha/hora) para habilitar/bloquear la emisión de constancias en un periodo determinado.
+- Vista previa aproximada de la plantilla de Google Docs con datos de prueba.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Variables de entorno / configuración
+
+Los IDs sensibles **no están hardcodeados**. `GoogleScript.js` los lee de **Properties Service** de Apps Script (el equivalente a variables de entorno en GAS):
+
+- `SPREADSHEET_ID` — ID de la hoja de cálculo con `InfoEvento` y `OAUsers`.
+- `TEMPLATE_ID` — ID del documento Google Docs plantilla.
+- `ROOT_BK_FOLDER_ID` — ID de la carpeta de Drive donde se guardan los PDF.
+
+Configúralas en: *Editor de Apps Script > Proyecto > Configuración > Propiedades del script*.
+
+Localmente hay `.env.example` (plantilla sin valores reales). `.env` está en `.gitignore` y **no se sube**.
+
+## Scripts
+
+```bash
+npm run dev      # servidor de desarrollo (Vite)
+npm run build    # build de producción
+npm run preview  # previsualizar build
+npm run deploy   # build + despliegue a GitHub Pages (gh-pages)
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Estructura
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```
+src/
+  components/   MainLayout, LoginDialog, StudentForm, AdminPanel, AboutPage
+  services/     apiService  (cliente JSONP centralizado)
+  theme/        Theme (MUI)
+GoogleScript.js # backend en Google Apps Script
+.env.example    # plantilla de variables (no commitear .env real)
 ```

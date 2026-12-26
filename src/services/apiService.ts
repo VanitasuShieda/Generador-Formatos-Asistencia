@@ -85,13 +85,15 @@ export const apiService = {
   },
 
   // 4. Actualizar la información del evento administrativo y actualizar CACHE
-  updateEventInfo: async (evento: string, fecha: string, lugar: string, organizador: string) => {
+  updateEventInfo: async (evento: string, fecha: string, lugar: string, organizador: string, inicio?: string, fin?: string) => {
     const response = await fetchJSONP<any>({
       action: "updateInfo",
       evento,
       fecha,
       lugar,
-      organizador
+      organizador,
+      inicio,
+      fin
     }, 45000);
 
     if (response && response.status === "success") {
@@ -99,7 +101,9 @@ export const apiService = {
         EVENTO: evento,
         FECHA_EVENTO: fecha,
         LUGAR: lugar,
-        ORGANIZADOR: organizador
+        ORGANIZADOR: organizador,
+        INICIO: inicio,
+        FIN: fin
       };
       sessionStorage.setItem("vanitasu_event_info", JSON.stringify(cachedEventInfo));
     }

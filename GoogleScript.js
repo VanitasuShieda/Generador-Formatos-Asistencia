@@ -1,9 +1,21 @@
-//id de hoja de excel con los datos
-const SPREADSHEET_ID = "PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID")";
-//id de documento plantilla
-const templateId = "PropertiesService.getScriptProperties().getProperty("TEMPLATE_ID")";
-//Id de carpeta Respaldo (Donde se guardan los PDF generados)
-const ROOT_BK_FOLDER_ID = "PropertiesService.getScriptProperties().getProperty("ROOT_BK_FOLDER_ID")";
+// IDs de configuración del proyecto (Google Apps Script).
+// Se leen EXCLUSIVAMENTE de PropertiesService (el equivalente de "variables de entorno" en GAS).
+// Defínelas en el editor: Proyecto > Configuración > Propiedades del script.
+// Nunca poner valores hardcodeados aquí.
+const props = PropertiesService.getScriptProperties();
+const SPREADSHEET_ID = props.getProperty("SPREADSHEET_ID");
+const templateId = props.getProperty("TEMPLATE_ID");
+const ROOT_BK_FOLDER_ID = props.getProperty("ROOT_BK_FOLDER_ID");
+
+function assertConfig() {
+    const missing = [];
+    if (!SPREADSHEET_ID) missing.push("SPREADSHEET_ID");
+    if (!templateId) missing.push("TEMPLATE_ID");
+    if (!ROOT_BK_FOLDER_ID) missing.push("ROOT_BK_FOLDER_ID");
+    if (missing.length > 0) {
+        throw new Error("Faltan Properties del script: " + missing.join(", ") + ". Configúralas en Proyecto > Configuración > Propiedades del script.");
+    }
+}
 
 
 function getOrCreateFolder(evento, fecha) {
@@ -49,13 +61,45 @@ function getInfoEvento() {
         }
     }
 
-    //Logger.log("Resultado final:");
-    //Logger.log(JSON.stringify(info));
-
     return info;
 }
 
+// Convierte un valor de celda (Date o string) a objeto Date. Devuelve null si no es parseable.
+function parseSheetDate(value) {
+    if (!value) return null;
+    if (value instanceof Date) return value;
+    const d = new Date(value);
+    return isNaN(d.getTime()) ? null : d;
+}
+
+// Devuelve { bloqueado: boolean, mensaje: string } si la generación está fuera del rango [INICIO, FIN].
+function validarVentanaGeneracion(info) {
+    const inicio = parseSheetDate(info.INICIO);
+    const fin = parseSheetDate(info.FIN);
+
+    if (!inicio || !fin) return { bloqueado: false, mensaje: "" };
+
+    const ahora = new Date();
+
+    if (ahora < inicio) {
+        return {
+            bloqueado: true,
+            mensaje: "Generación bloqueada: aún no ha iniciado el periodo de entrega (" + formatDateSpanish(inicio) + ")."
+        };
+    }
+    if (ahora > fin) {
+        return {
+            bloqueado: true,
+            mensaje: "Generación bloqueada: el periodo de entrega ya finalizó (" + formatDateSpanish(fin) + ")."
+        };
+    }
+
+    return { bloqueado: false, mensaje: "" };
+}
+
 function doGet(e) {
+    assertConfig();
+
     const callback = e.parameter.callback;
 
     try {
@@ -94,7 +138,9 @@ function doGet(e) {
                 "EVENTO": e.parameter.evento,
                 "FECHA_EVENTO": e.parameter.fecha,
                 "LUGAR": e.parameter.lugar,
-                "ORGANIZADOR": e.parameter.organizador
+                "ORGANIZADOR": e.parameter.organizador,
+                "INICIO": e.parameter.inicio,
+                "FIN": e.parameter.fin
             };
 
             for (let i = 1; i < data.length; i++) {
@@ -111,6 +157,16 @@ function doGet(e) {
 
         // 📤 ACCIÓN: SUBMIT (Generar PDF )
         if (action === "submit") {
+            const info = getInfoEvento();
+
+            // 🚫 Bloqueo por ventana de tiempo (INICIO / FIN)
+            const ventana = validarVentanaGeneracion(info);
+            if (ventana.bloqueado) {
+                const response = JSON.stringify({ status: "error", message: ventana.mensaje });
+                return ContentService.createTextOutput(callback ? callback + "(" + response + ");" : response)
+                    .setMimeType(callback ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON);
+            }
+
             const nombreAlumno = e.parameter.nombreAlumno;
             const identidadAlumno = e.parameter.identidadAlumno;
             const escuela = e.parameter.escuela.toUpperCase();
@@ -118,7 +174,6 @@ function doGet(e) {
             const sexoDirector = e.parameter.sexoDirector;
             const correo = e.parameter.correo; // Puede ser opcional
 
-            const info = getInfoEvento();
             const evento = info.EVENTO;
             const rawFechaEvento = info.FECHA_EVENTO;
             const fechaEventoFormateada = rawFechaEvento instanceof Date

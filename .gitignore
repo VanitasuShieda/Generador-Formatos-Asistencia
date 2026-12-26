@@ -23,3 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 backend_gas.js
+graphify-out/
+
+# Environment (never commit real IDs)
+.env
